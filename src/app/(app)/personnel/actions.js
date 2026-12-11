@@ -26,6 +26,56 @@ function checkPhoto(photo) {
   return null
 }
 
+/**
+ * Matricule automatique : ASN-<mois sur 2 chiffres><année><numéro d'ordre>.
+ * Exemple : ASN-1220261 = 1er agent créé en décembre 2026.
+ * Le numéro repart à 1 chaque mois.
+ */
+function matriculePrefix(date = new Date()) {
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  return `ASN-${month}${date.getFullYear()}`
+}
+
+async function nextMatriculeNumber(supabase, prefix) {
+  const { data, error } = await supabase
+    .from("employees")
+    .select("matricule")
+    .like("matricule", `${prefix}%`)
+  if (error) throw error
+  let max = 0
+  for (const row of data ?? []) {
+    const rest = row.matricule.slice(prefix.length)
+    if (/^\d+$/.test(rest)) max = Math.max(max, Number(rest))
+  }
+  return max + 1
+}
+
+/**
+ * Crée l'employé avec le prochain matricule libre. Le matricule est unique en
+ * base : si deux créations simultanées prennent le même numéro, la seconde est
+ * refusée par PostgreSQL et on réessaie avec le numéro suivant.
+ */
+async function insertWithMatricule(supabase, data) {
+  const prefix = matriculePrefix()
+  let number = await nextMatriculeNumber(supabase, prefix)
+  let result
+  for (let attempt = 0; attempt < 10; attempt++) {
+    result = await supabase
+      .from("employees")
+      .insert({ ...data, matricule: `${prefix}${number}` })
+      .select("id, matricule")
+      .single()
+    const duplicate =
+      result.error?.code === "23505" &&
+      `${result.error.message} ${result.error.details ?? ""}`.includes(
+        "matricule",
+      )
+    if (!duplicate) return result
+    number = Math.max(number + 1, await nextMatriculeNumber(supabase, prefix))
+  }
+  return result
+}
+
 async function savePhoto(supabase, employeeId, photo) {
   const path = `${employeeId}/photo-${Date.now()}.${fileExtension(photo)}`
   await uploadFile(supabase, "employee-photos", path, photo)
@@ -42,11 +92,13 @@ export async function createEmployee(formData) {
     return { ok: false, message: photoError, errors: { photo: photoError } }
 
   const supabase = await createClient()
-  const { data: employee, error } = await supabase
-    .from("employees")
-    .insert(data)
-    .select("id")
-    .single()
+  let inserted
+  try {
+    inserted = await insertWithMatricule(supabase, data)
+  } catch (err) {
+    return actionError(err, "L'employé n'a pas pu être créé.")
+  }
+  const { data: employee, error } = inserted
   if (error) return actionError(error, "L'employé n'a pas pu être créé.")
 
   if (isFile(photo)) {
@@ -58,14 +110,17 @@ export async function createEmployee(formData) {
         .eq("id", employee.id)
     } catch {
       revalidatePath("/personnel")
-      return success("Employé créé, mais la photo n'a pas pu être envoyée.", {
-        id: employee.id,
-      })
+      return success(
+        `Employé créé (matricule ${employee.matricule}), mais la photo n'a pas pu être envoyée.`,
+        { id: employee.id },
+      )
     }
   }
 
   revalidatePath("/personnel")
-  return success("Employé créé.", { id: employee.id })
+  return success(`Employé créé : matricule ${employee.matricule}.`, {
+    id: employee.id,
+  })
 }
 
 export async function updateEmployee(id, formData) {

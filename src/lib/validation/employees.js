@@ -12,7 +12,6 @@ import {
 
 export const employeeSchema = z
   .object({
-    matricule: requiredText("Matricule", 30),
     last_name: requiredText("Nom", 100),
     first_name: requiredText("Prénom", 100),
     gender: requiredEnum(GENDERS, "Sélectionnez le sexe."),

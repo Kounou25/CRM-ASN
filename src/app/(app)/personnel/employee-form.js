@@ -130,14 +130,18 @@ export function EmployeeForm({ employee, onDone }) {
         <FormField
           id="matricule"
           label="Matricule"
-          required
-          error={errors.matricule}
+          hint={
+            isEdit
+              ? "Attribué automatiquement, non modifiable."
+              : "Attribué automatiquement à l'enregistrement (ex. ASN-1220261)."
+          }
         >
           <Input
             id="matricule"
-            name="matricule"
-            defaultValue={e.matricule}
-            aria-invalid={!!errors.matricule}
+            value={e.matricule ?? ""}
+            placeholder="Automatique"
+            readOnly
+            disabled
           />
         </FormField>
         <FormField
