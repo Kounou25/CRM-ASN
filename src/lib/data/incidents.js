@@ -5,13 +5,14 @@ import { listFolder, parseListParams } from "@/lib/list"
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
-export async function listIncidents(params) {
+/** `client` : client Supabase à utiliser (API par jeton) ; par défaut, la session cookie. */
+export async function listIncidents(params, client) {
   const list = parseListParams(params, {
     sortable: ["occurred_at", "reference", "severity", "status"],
     defaultSort: "occurred_at",
     filters: ["status", "severity", "category", "site"],
   })
-  const supabase = await createClient()
+  const supabase = client ?? (await createClient())
   let query = supabase
     .from("incidents")
     .select(
@@ -41,8 +42,8 @@ export async function listIncidents(params) {
   return { rows: data, total: count ?? 0, page: list.page }
 }
 
-export async function getIncident(id) {
-  const supabase = await createClient()
+export async function getIncident(id, client) {
+  const supabase = client ?? (await createClient())
   const { data: incident, error } = await supabase
     .from("incidents")
     .select(

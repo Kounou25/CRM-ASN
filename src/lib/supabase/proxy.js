@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
 
-const PUBLIC_PATHS = ["/connexion", "/deconnexion"]
+// L'API gère elle-même l'authentification (cookie ou jeton Bearer) et
+// répond 401 en JSON : pas de redirection vers la page de connexion.
+const PUBLIC_PATHS = ["/connexion", "/deconnexion", "/api/"]
 
 /** Rafraîchit la session Supabase et redirige selon l'état de connexion. */
 export async function updateSession(request) {
