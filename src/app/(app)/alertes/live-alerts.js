@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import {
+  List,
+  Maximize,
+  Minimize,
   Navigation,
   Phone,
   Siren,
@@ -29,6 +32,7 @@ import { AcknowledgeButton } from "./acknowledge-button"
 import { AlertStatusDialog } from "./status-dialog"
 import { AlertsMap } from "./alerts-map"
 import { useAlarm } from "./use-alarm"
+import { useFullscreen } from "./use-fullscreen"
 import { useLiveAlerts } from "./use-live-alerts"
 
 /** « il y a 3 min », recalculé toutes les 30 secondes ; l'heure exacte au départ. */
@@ -150,6 +154,9 @@ function AlertCard({ alert, selected, writable, onSelect, onDone }) {
 export function LiveAlerts({ initialAlerts, writable }) {
   const { alerts, live, online, refresh } = useLiveAlerts(initialAlerts)
   const [selectedId, setSelectedId] = useState(null)
+  const { full, enter, exit } = useFullscreen()
+  // En plein écran, la liste est un panneau repliable posé sur la carte.
+  const [panelOpen, setPanelOpen] = useState(false)
   const known = useRef(new Set(initialAlerts.map((a) => a.id)))
   const newCount = alerts.filter((a) => a.status === "nouvelle").length
   const { ready, muted, setMuted } = useAlarm(newCount > 0)
@@ -166,6 +173,7 @@ export function LiveAlerts({ initialAlerts, writable }) {
       })
     })
     setSelectedId(arrived[0].id)
+    setPanelOpen(true)
   }, [alerts])
 
   // Visible dans l'onglet même si une autre page est au premier plan.
@@ -178,10 +186,17 @@ export function LiveAlerts({ initialAlerts, writable }) {
   }, [newCount])
 
   return (
-    <section className="overflow-hidden rounded-lg border bg-card">
+    <section
+      className={cn(
+        "bg-card",
+        full
+          ? "fixed inset-0 z-40 flex flex-col"
+          : "overflow-hidden rounded-lg border",
+      )}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
         <ConnectionStatus live={live} online={online} />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!ready && !muted && (
             <span className="text-xs text-warning-text">
               Cliquez dans la page pour autoriser le son
@@ -196,16 +211,45 @@ export function LiveAlerts({ initialAlerts, writable }) {
             {muted ? <VolumeX /> : <Volume2 />}
             {muted ? "Son coupé" : "Son activé"}
           </Button>
+          {full && (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={panelOpen}
+              onClick={() => setPanelOpen((value) => !value)}
+            >
+              <List />
+              {panelOpen ? "Masquer la liste" : `Liste (${alerts.length})`}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={full ? exit : enter}>
+            {full ? <Minimize /> : <Maximize />}
+            {full ? "Quitter le plein écran" : "Plein écran"}
+          </Button>
         </div>
       </div>
-      <div className="grid lg:h-[calc(100svh-15rem)] lg:min-h-[420px] lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div
+        className={
+          full
+            ? "relative min-h-0 flex-1"
+            : "grid lg:h-[calc(100svh-15rem)] lg:min-h-[420px] lg:grid-cols-[minmax(0,1fr)_360px]"
+        }
+      >
         <AlertsMap
           alerts={alerts}
           selectedId={selectedId}
           onSelect={setSelectedId}
-          className="h-[45svh] lg:h-full"
+          className={full ? "h-full" : "h-[45svh] lg:h-full"}
         />
-        <div className="min-h-0 overflow-y-auto border-t lg:border-t-0 lg:border-l">
+        <div
+          className={cn(
+            "overflow-y-auto",
+            full
+              ? "absolute inset-x-3 bottom-8 max-h-[50%] rounded-lg border bg-card sm:top-3 sm:bottom-auto sm:left-auto sm:max-h-[calc(100%-2.75rem)] sm:w-[360px]"
+              : "min-h-0 border-t lg:border-t-0 lg:border-l",
+            full && !panelOpen && "hidden",
+          )}
+        >
           <h2 className="border-b px-4 py-3 text-sm font-semibold">
             À traiter{" "}
             <span className="font-normal text-muted-foreground" data-numeric>

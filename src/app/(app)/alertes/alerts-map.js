@@ -114,10 +114,12 @@ export function AlertsMap({ alerts, selectedId, onSelect, className }) {
   return (
     // isolate : les calques de Leaflet restent sous l'en-tête et les dialogues.
     <div
-      ref={container}
       role="region"
       aria-label="Carte des alertes"
       className={cn("isolate bg-muted", className)}
-    />
+    >
+      {/* Classes fixes : Leaflet ajoute les siennes, React ne doit pas les écraser. */}
+      <div ref={container} className="size-full" />
+    </div>
   )
 }
