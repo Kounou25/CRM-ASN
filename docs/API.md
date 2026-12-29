@@ -7,10 +7,12 @@ src/app/api/**/route.js                     → route handlers (une ligne par m�
 src/server/controllers/auth-controller.js   → connexion / session
 src/server/controllers/incidents-controller.js → gestion des incidents
 src/server/controllers/reports-controller.js  → rapports de contrôle
+src/server/controllers/client-controller.js   → application mobile des clients (alertes)
 src/server/services/incidents.js            → logique métier (partagée avec l'interface)
 src/server/services/reports.js              → logique métier des rapports
 src/server/services/photos.js               → envoi / suppression de photos
 src/server/auth.js                          → authentification cookie ou jeton Bearer
+src/server/client-auth.js                   → authentification des comptes clients (Bearer)
 src/server/http.js                          → erreurs, lecture du corps, validation
 ```
 
@@ -112,6 +114,43 @@ curl -X POST http://localhost:3000/api/rapports-controle \
   -d '{"site_id":"<uuid>","controller_id":"<uuid>","controlled_at":"2026-12-17T08:00",
        "agents":[{"employee_id":"<uuid>","presence":"present"},
                  {"employee_id":"<uuid>","presence":"en_retard","remark":"Arrivé à 8h20"}]}'
+```
+
+## Application mobile des clients (alertes)
+
+Endpoints réservés aux **comptes clients**, créés par un administrateur dans la
+fiche du client (« Compte de l'application mobile », un seul par client).
+Ces comptes n'ont aucun rôle : ils n'accèdent ni à l'administration, ni aux
+autres endpoints. Inversement, un compte d'administration est refusé ici (403).
+Authentification par jeton Bearer uniquement.
+
+| Méthode | Chemin | Corps | Réponse |
+|---|---|---|---|
+| POST | `/api/client/auth/login` | `{ email, password }` | `200 { account, session }` |
+| POST | `/api/client/auth/refresh` | `{ refresh_token }` | `200 { account, session }` |
+| POST | `/api/client/auth/logout` | — | `204` |
+| GET | `/api/client/auth/me` | — | `200 { account }` |
+| POST | `/api/client/alertes` | voir ci-dessous | `201 { data, message }` |
+
+**Champs d'une alerte** (JSON) :
+
+| Champ | Obligatoire | Valeurs |
+|---|---|---|
+| `latitude` | oui | nombre, de -90 à 90 |
+| `longitude` | oui | nombre, de -180 à 180 |
+| `accuracy` | non | précision du GPS en mètres |
+| `message` | non | 500 caractères max |
+
+Le client, l'heure et la référence (`ALR-AAAA-NNNN`) sont fixés par le serveur.
+La position est celle du déclenchement : elle n'est pas suivie ensuite.
+Un second envoi dans les 30 secondes renvoie l'alerte déjà créée : l'application
+peut donc réessayer sans risque si le réseau est instable.
+
+```bash
+curl -X POST http://localhost:3000/api/client/alertes \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"latitude":13.5127,"longitude":2.1128,"accuracy":12}'
 ```
 
 ## Erreurs

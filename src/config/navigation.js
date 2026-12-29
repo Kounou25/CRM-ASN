@@ -8,6 +8,7 @@ import {
   Mail,
   MapPin,
   Settings,
+  Siren,
   TriangleAlert,
   UserCog,
   Users,
@@ -42,6 +43,7 @@ export const navigation = [
   {
     label: "Opérations",
     items: [
+      { title: "Alertes", href: "/alertes", icon: Siren },
       {
         title: "Rapports de contrôle",
         href: "/rapports-controle",

@@ -70,6 +70,24 @@ export const INCIDENT_TRANSITIONS = {
   cloture: [],
 }
 
+export const ALERT_STATUSES = {
+  nouvelle: "Nouvelle",
+  prise_en_charge: "Prise en charge",
+  resolue: "Résolue",
+  fausse_alerte: "Fausse alerte",
+}
+
+/** Transitions autorisées (identiques au trigger SQL). */
+export const ALERT_TRANSITIONS = {
+  nouvelle: ["prise_en_charge", "resolue", "fausse_alerte"],
+  prise_en_charge: ["resolue", "fausse_alerte"],
+  resolue: ["prise_en_charge"],
+  fausse_alerte: ["prise_en_charge"],
+}
+
+/** Statuts des alertes encore à traiter (carte en direct). */
+export const OPEN_ALERT_STATUSES = ["nouvelle", "prise_en_charge"]
+
 export const WEEK_DAYS = {
   1: "Lun",
   2: "Mar",

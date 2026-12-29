@@ -11,7 +11,7 @@ import {
 import { ApiError, json, noContent, readBody, validate } from "@/server/http"
 
 /** Partie publique d'une session Supabase renvoyée au client. */
-function sessionPayload(session) {
+export function sessionPayload(session) {
   return {
     access_token: session.access_token,
     refresh_token: session.refresh_token,
@@ -19,6 +19,29 @@ function sessionPayload(session) {
     expires_in: session.expires_in,
     expires_at: session.expires_at,
   }
+}
+
+/** Échec de connexion Supabase → ApiError. */
+export function signInError(error) {
+  if (error.code === "user_banned")
+    return new ApiError(
+      403,
+      "Ce compte est désactivé. Contactez un administrateur.",
+    )
+  if (error.status === 429)
+    return new ApiError(429, "Trop de tentatives. Réessayez plus tard.")
+  return new ApiError(401, "Email ou mot de passe incorrect.")
+}
+
+/** Jeton de renouvellement du corps de la requête, ou ApiError 422. */
+export async function readRefreshToken(request) {
+  const { values } = await readBody(request)
+  const refreshToken = values.refresh_token
+  if (typeof refreshToken !== "string" || !refreshToken)
+    throw new ApiError(422, "Vérifiez les champs signalés.", {
+      refresh_token: "Jeton de renouvellement manquant.",
+    })
+  return refreshToken
 }
 
 /**
@@ -32,16 +55,7 @@ export async function login(request) {
 
   const supabase = await createCookieClient()
   const { data, error } = await supabase.auth.signInWithPassword(credentials)
-  if (error) {
-    if (error.code === "user_banned")
-      throw new ApiError(
-        403,
-        "Ce compte est désactivé. Contactez un administrateur.",
-      )
-    if (error.status === 429)
-      throw new ApiError(429, "Trop de tentatives. Réessayez plus tard.")
-    throw new ApiError(401, "Email ou mot de passe incorrect.")
-  }
+  if (error) throw signInError(error)
 
   let user
   try {
@@ -58,13 +72,7 @@ export async function login(request) {
  * Renouvelle un jeton d'accès expiré (clients par jeton uniquement).
  */
 export async function refresh(request) {
-  const { values } = await readBody(request)
-  const refreshToken = values.refresh_token
-  if (typeof refreshToken !== "string" || !refreshToken)
-    throw new ApiError(422, "Vérifiez les champs signalés.", {
-      refresh_token: "Jeton de renouvellement manquant.",
-    })
-
+  const refreshToken = await readRefreshToken(request)
   const supabase = createStatelessClient()
   const { data, error } = await supabase.auth.refreshSession({
     refresh_token: refreshToken,

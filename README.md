@@ -32,6 +32,21 @@ est réessayé une fois, puis les modèles de `GEMINI_FALLBACK_MODELS` prennent 
 relais (par défaut `gemini-3.5-flash-lite`, puis `gemini-3.8-flash`), en 75 s
 au plus au total.
 
+## Alertes des clients
+
+La page « Alertes » affiche sur une carte OpenStreetMap les alertes déclenchées
+par les clients, en temps réel (Supabase Realtime, avec une relecture toutes les
+15 secondes en secours). Elle demande la migration
+`supabase/migrations/20261229000100_alerts.sql`.
+
+Pour l'essayer sans l'application mobile :
+
+```bash
+node --env-file=.env.local scripts/alerte-test.mjs "Nom du client"
+```
+
+Les endpoints utilisés par l'application mobile sont décrits dans `docs/API.md`.
+
 ## Stack
 
 - Next.js 16 (App Router), JavaScript uniquement

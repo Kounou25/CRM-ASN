@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js"
 
 /**
  * Client Supabase avec la clé secrète : contourne le RLS.
- * Réservé à la gestion des comptes (module Utilisateurs), toujours après
+ * Réservé à la gestion des comptes (module Utilisateurs, compte mobile des clients), toujours après
  * un contrôle requireRole("admin"). Ne jamais l'importer côté client.
  */
 export function createAdminClient() {

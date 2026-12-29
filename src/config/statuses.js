@@ -27,6 +27,12 @@ export const statusVariants = {
   eleve: { label: "Élevé", variant: "warning" },
   critique: { label: "Critique", variant: "destructive" },
 
+  // Alertes des clients
+  nouvelle: { label: "Nouvelle", variant: "destructive" },
+  prise_en_charge: { label: "Prise en charge", variant: "warning" },
+  resolue: { label: "Résolue", variant: "success" },
+  fausse_alerte: { label: "Fausse alerte", variant: "neutral" },
+
   // Devis
   brouillon: { label: "Brouillon", variant: "neutral" },
   envoye: { label: "Envoyé", variant: "default" },

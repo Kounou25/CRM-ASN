@@ -22,11 +22,13 @@ import {
 import { CLIENT_TYPES } from "@/config/labels"
 import { canAccess, canWrite } from "@/config/permissions"
 import { requireModule } from "@/lib/auth"
+import { getClientAccount } from "@/lib/data/alerts"
 import { getClientDetail } from "@/lib/data/clients"
 import { clientQuotes } from "@/lib/data/quotes"
 import { formatAmount, formatDate, formatTimeRange } from "@/lib/format"
 import { setClientStatus } from "../actions"
 import { ClientSheet } from "../client-form"
+import { MobileAccount } from "./mobile-account"
 
 export const metadata = { title: "Fiche client" }
 
@@ -37,7 +39,11 @@ export default async function ClientPage({ params }) {
   if (!client) notFound()
   const writable = canWrite(user.role, "/clients")
   const showQuotes = canAccess(user.role, "/devis")
-  const quotes = showQuotes ? await clientQuotes(id) : []
+  const showAccount = canAccess(user.role, "/alertes")
+  const [quotes, account] = await Promise.all([
+    showQuotes ? clientQuotes(id) : [],
+    showAccount ? getClientAccount(id) : undefined,
+  ])
 
   return (
     <div className="flex flex-col gap-4">
@@ -81,6 +87,14 @@ export default async function ClientPage({ params }) {
           ]}
         />
       </Section>
+
+      {account !== undefined && (
+        <MobileAccount
+          client={{ id: client.id, name: client.name, email: client.email }}
+          account={account}
+          writable={user.role === "admin"}
+        />
+      )}
 
       <Section
         title="Sites"
