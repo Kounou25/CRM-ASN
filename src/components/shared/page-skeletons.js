@@ -141,13 +141,13 @@ export function FormSkeleton() {
   )
 }
 
-/** Tableau de bord : indicateurs puis panneaux. */
+/** Tableau de bord : indicateurs, points à traiter, activité. */
 export function DashboardSkeleton() {
   return (
     <Busy>
       <Skeleton className="h-5 w-44" />
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
-        {Array.from({ length: 8 }).map((_, i) => (
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="space-y-2 bg-card p-4">
             <Skeleton className="h-3.5 w-28" />
             <Skeleton className="h-7 w-16" />
@@ -156,7 +156,7 @@ export function DashboardSkeleton() {
         ))}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        {[0, 1, 2, 3].map((i) => (
+        {[0, 1].map((i) => (
           <div key={i} className="space-y-3 rounded-lg border bg-card p-4">
             <Skeleton className="h-4 w-40" />
             <Skeleton className="h-48 w-full" />

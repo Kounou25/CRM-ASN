@@ -6,7 +6,7 @@ import { todayLocal } from "@/lib/format"
 import { createClient } from "@/lib/supabase/server"
 
 const OPEN_INCIDENTS = ["nouveau", "en_cours"]
-const SEVERITIES = ["critique", "eleve", "moyen", "faible"]
+const SERIOUS = ["eleve", "critique"]
 const MONTHS = 12
 // Niger : UTC+1 toute l'année, sans heure d'été.
 const OFFSET_MS = 60 * 60 * 1000
@@ -83,10 +83,9 @@ function rate(part, total) {
 }
 
 /**
- * Données du tableau de bord : indicateurs utiles à la décision, alertes et
- * tendances sur 12 mois, calculés sur les données réelles. Les blocs
- * incidents, contrôles et devis ne sont chargés que pour les rôles qui y ont
- * accès (le RLS les refuserait de toute façon).
+ * Données du tableau de bord : indicateurs clés, points à traiter et activité
+ * sur 12 mois. Les incidents, contrôles et devis ne sont chargés que pour les
+ * rôles qui y ont accès (le RLS les refuserait de toute façon).
  */
 export async function getDashboard(role) {
   const supabase = await createClient()
@@ -103,19 +102,19 @@ export async function getDashboard(role) {
       ),
       supabase
         .from("sites")
-        .select("id, name, required_headcount, client:clients(name)")
+        .select("id, name, required_headcount")
         .eq("status", "actif")
         .order("name"),
       siteStaffing(today),
       unassignedEmployees(),
       supabase
         .from("assignments_view")
-        .select("id, first_name, last_name, site_name, end_date")
+        .select("id, first_name, last_name, end_date", { count: "exact" })
         .eq("status", "en_cours")
         .gte("end_date", today)
         .lte("end_date", addDays(today, 7))
         .order("end_date")
-        .limit(10),
+        .limit(3),
     ])
   for (const result of [sites, endingSoon]) {
     if (result.error) throw result.error
@@ -126,7 +125,6 @@ export async function getDashboard(role) {
     return {
       id: s.id,
       name: s.name,
-      client: s.client?.name ?? null,
       required: s.required_headcount,
       assigned,
       gap: Math.max(0, s.required_headcount - assigned),
@@ -142,7 +140,6 @@ export async function getDashboard(role) {
     .sort((a, b) => b.gap - a.gap || a.name.localeCompare(b.name, "fr"))
 
   const data = {
-    months: monthLabels(months),
     kpis: {
       coverageRate: rate(filled, required),
       filled,
@@ -151,34 +148,24 @@ export async function getDashboard(role) {
       available: unassigned.length,
       understaffedSites: understaffed.length,
       activeSites: coverage.length,
-      endingSoon: endingSoon.data.length,
+      endingSoon: endingSoon.count ?? 0,
     },
-    alerts: {
-      understaffed,
-      unassigned,
+    // Quelques exemples par sujet ; les totaux sont dans `kpis`.
+    todo: {
+      understaffed: understaffed.slice(0, 3),
       endingSoon: endingSoon.data,
       seriousIncidents: [],
     },
-    // Sites les moins bien couverts d'abord.
-    coverage: [...coverage]
-      .sort(
-        (a, b) =>
-          a.assigned / Math.max(1, a.required) -
-            b.assigned / Math.max(1, b.required) ||
-          b.gap - a.gap ||
-          a.name.localeCompare(b.name, "fr"),
-      )
-      .slice(0, 10),
-    operations: null,
+    activity: null,
   }
 
   if (!operations) return data
 
-  const [incidents, reports, presence, quotes, serious] = await Promise.all([
+  const [incidents, reports, open, pending] = await Promise.all([
     fetchAll(() =>
       supabase
         .from("incidents")
-        .select("id, occurred_at, severity, status")
+        .select("id, occurred_at")
         .gte("occurred_at", since)
         .order("id"),
     ),
@@ -189,93 +176,34 @@ export async function getDashboard(role) {
         .gte("controlled_at", since)
         .order("id"),
     ),
+    // Incidents encore ouverts, quelle que soit leur date.
     fetchAll(() =>
       supabase
-        .from("control_report_agents")
-        .select("id, presence, report:control_reports!inner(controlled_at)")
-        .gte("report.controlled_at", since)
+        .from("incidents")
+        .select("id, title, severity")
+        .in("status", OPEN_INCIDENTS)
+        .order("occurred_at", { ascending: false })
         .order("id"),
     ),
     fetchAll(() =>
       supabase
         .from("quotes")
-        .select("id, status, total, issue_date, decided_at")
-        .or(`issue_date.gte.${months[0]}-01,status.eq.envoye`)
+        .select("id, total")
+        .eq("status", "envoye")
         .order("id"),
     ),
-    supabase
-      .from("incidents")
-      .select("id, reference, title, severity, site:sites(name)")
-      .in("status", OPEN_INCIDENTS)
-      .in("severity", ["eleve", "critique"])
-      .order("occurred_at", { ascending: false })
-      .limit(5),
   ])
-  if (serious.error) throw serious.error
-  data.alerts.seriousIncidents = serious.data
-
-  // Incidents encore ouverts, quelle que soit leur date.
-  const { data: open, error: openError } = await supabase
-    .from("incidents")
-    .select("severity")
-    .in("status", OPEN_INCIDENTS)
-  if (openError) throw openError
-  const openBySeverity = SEVERITIES.map((severity) => ({
-    severity,
-    count: open.filter((i) => i.severity === severity).length,
-  }))
-
-  // Présence constatée lors des contrôles.
-  const presenceByMonth = months.map((month) => {
-    const rows = presence.filter(
-      (p) => monthOf(p.report.controlled_at) === month,
-    )
-    return rate(
-      rows.filter((p) => p.presence === "present").length,
-      rows.length,
-    )
-  })
-  const last30 = Date.parse(`${addDays(today, -30)}T00:00:00+01:00`)
-  const recent = presence.filter(
-    (p) => Date.parse(p.report.controlled_at) >= last30,
-  )
-
-  // Devis : en attente de réponse, taux d'acceptation, montants acceptés.
-  const pending = quotes.filter((q) => q.status === "envoye")
-  const decided = quotes.filter(
-    (q) =>
-      ["accepte", "refuse", "expire"].includes(q.status) &&
-      q.issue_date >= `${months[0]}-01`,
-  )
-  const accepted = decided.filter((q) => q.status === "accepte")
-  const acceptedByMonth = months.map((month) =>
-    accepted
-      .filter((q) => (q.decided_at ? monthOf(q.decided_at) : "") === month)
-      .reduce((sum, q) => sum + Number(q.total), 0),
-  )
+  const serious = open.filter((i) => SERIOUS.includes(i.severity))
 
   data.kpis.openIncidents = open.length
-  data.kpis.seriousOpen = open.filter((i) =>
-    ["eleve", "critique"].includes(i.severity),
-  ).length
-  data.kpis.presenceRate = rate(
-    recent.filter((p) => p.presence === "present").length,
-    recent.length,
-  )
-  data.kpis.presenceChecks = recent.length
+  data.kpis.seriousOpen = serious.length
   data.kpis.pendingQuotes = pending.length
   data.kpis.pendingAmount = pending.reduce((sum, q) => sum + Number(q.total), 0)
-  data.kpis.acceptanceRate = rate(accepted.length, decided.length)
-  data.kpis.decidedQuotes = decided.length
-
-  data.operations = {
-    activity: {
-      incidents: countBy(months, incidents, (i) => monthOf(i.occurred_at)),
-      reports: countBy(months, reports, (r) => monthOf(r.controlled_at)),
-    },
-    presenceByMonth,
-    openBySeverity,
-    acceptedByMonth,
+  data.todo.seriousIncidents = serious.slice(0, 3)
+  data.activity = {
+    months: monthLabels(months),
+    incidents: countBy(months, incidents, (i) => monthOf(i.occurred_at)),
+    reports: countBy(months, reports, (r) => monthOf(r.controlled_at)),
   }
   return data
 }
